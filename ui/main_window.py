@@ -71,7 +71,7 @@ class MainWindow(QMainWindow):
         sidebar_layout.setSpacing(10)
         
         # Titre Sidebar
-        app_title = QLabel("Djuma")
+        app_title = QLabel("Djouman")
         app_title.setFont(QFont("Inter", 24, QFont.Bold))
         app_title.setObjectName("app_title")
         app_title.setAlignment(Qt.AlignCenter)
@@ -214,6 +214,7 @@ class MainWindow(QMainWindow):
         self.kanban_board = KanbanBoard()
         self.kanban_board.task_clicked.connect(self.edit_task_from_card)
         self.kanban_board.timer_toggled.connect(self.toggle_task_timer)
+        self.kanban_board.task_status_changed.connect(self.change_task_status_by_id)
         self.task_view_stack.addWidget(self.kanban_board)
         
         # --- Page 1: List View (Tableau) + Details ---
@@ -791,6 +792,18 @@ class MainWindow(QMainWindow):
             self.load_data()
             self.update_chart()
             
+    def change_task_status_by_id(self, task_id, status):
+        """Change le statut d'une tâche par son ID (drag and drop Kanban)"""
+        kwargs = {'status': status}
+        if status == 'blocked':
+            kwargs['is_blocked'] = True
+        else:
+            kwargs['is_blocked'] = False
+            
+        if self.task_service.update_task(task_id, **kwargs):
+            self.load_data()
+            self.update_chart()
+
     def change_tasks_status(self, tasks, status):
         """Change le statut de plusieurs tâches"""
         for task in tasks:

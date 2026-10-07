@@ -10,10 +10,13 @@ from utils import get_status_color
 class KanbanColumn(QFrame):
     """Colonne du tableau Kanban"""
     
+    task_dropped = Signal(int, str)
+    
     def __init__(self, title, status_id, parent=None):
         super().__init__(parent)
         self.title = title
         self.status_id = status_id
+        self.setAcceptDrops(True)
         self.setup_ui()
         
     def setup_ui(self):
@@ -70,6 +73,42 @@ class KanbanColumn(QFrame):
         self.scroll_area.setWidget(self.cards_widget)
         self.layout.addWidget(self.scroll_area)
         
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasText():
+            event.acceptProposedAction()
+            self.setStyleSheet(f"""
+                KanbanColumn {{
+                    background-color: rgba(78, 222, 163, 0.1);
+                    border: 2px dashed #4edea3;
+                    border-radius: 8px;
+                }}
+            """)
+            
+    def dragLeaveEvent(self, event):
+        self.setStyleSheet(f"""
+            KanbanColumn {{
+                background-color: transparent;
+                border: 1px solid #3c4a42;
+                border-radius: 8px;
+            }}
+        """)
+        
+    def dropEvent(self, event):
+        self.setStyleSheet(f"""
+            KanbanColumn {{
+                background-color: transparent;
+                border: 1px solid #3c4a42;
+                border-radius: 8px;
+            }}
+        """)
+        if event.mimeData().hasText():
+            try:
+                task_id = int(event.mimeData().text())
+                self.task_dropped.emit(task_id, self.status_id)
+                event.acceptProposedAction()
+            except ValueError:
+                pass
+
     def add_card(self, card):
         # Insert before the stretch
         self.cards_layout.insertWidget(self.cards_layout.count() - 1, card)
@@ -91,6 +130,7 @@ class KanbanBoard(QWidget):
     
     task_clicked = Signal(object)
     timer_toggled = Signal(object)
+    task_status_changed = Signal(int, str)
     
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -120,6 +160,7 @@ class KanbanBoard(QWidget):
         
         for col_id in ['pending', 'in_progress', 'blocked', 'completed']:
             self.columns[col_id].setMinimumWidth(300)
+            self.columns[col_id].task_dropped.connect(self.task_status_changed.emit)
             self.layout.addWidget(self.columns[col_id])
             
         self.board_scroll.setWidget(self.container)
