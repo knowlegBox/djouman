@@ -1,7 +1,7 @@
-# Backlog produit : Djuma orienté développeur
+# Backlog produit : Djouman orienté développeur
 
 ## Objectif
-Rendre Djuma prioritairement utile aux développeurs, avec un workflow centré sur les projets techniques, le suivi du temps, le focus de travail et l’intégration au monde du développement.
+Rendre Djouman prioritairement utile aux développeurs, avec un workflow centré sur les projets techniques, le suivi du temps, le focus de travail et l’intégration au monde du développement.
 
 ---
 

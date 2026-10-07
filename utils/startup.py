@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 
-APP_NAME = "Djuma"
+APP_NAME = "Djouman"
 
 
 def get_startup_command() -> str:

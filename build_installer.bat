@@ -1,6 +1,6 @@
 @echo off
 echo ===================================================
-echo     Compilation de Djuma et Creation de l'installeur
+echo     Compilation de Djouman et Creation de l'installeur
 echo ===================================================
 
 if exist "%~dp0venv\Scripts\python.exe" (
@@ -15,7 +15,7 @@ echo [1/3] Verification de PyInstaller...
 
 echo.
 echo [2/3] Compilation de l'application avec PyInstaller...
-"%PYTHON%" -m PyInstaller --name "Djuma" --onefile --windowed --noconsole --noconfirm --clean main.py
+"%PYTHON%" -m PyInstaller --name "Djouman" --onefile --windowed --noconsole --noconfirm --clean main.py
 
 if errorlevel 1 (
     echo.
@@ -34,14 +34,14 @@ if exist "C:\Program Files (x86)\Inno Setup 5\ISCC.exe" set "ISCC=C:\Program Fil
 
 if defined ISCC (
     echo Compilateur Inno Setup trouve : "%ISCC%"
-    echo Creation du programme d'installation Setup_Djuma_v1.0.0.exe...
+    echo Creation du programme d'installation Setup_Djouman_v1.0.0.exe...
     "%ISCC%" "%~dp0installer.iss"
     
     if errorlevel 0 (
         echo.
         echo ===================================================
         echo SUCCES ! Le wizard d'installation a ete cree :
-        echo "%~dp0installer_output\Setup_Djuma_v1.0.0.exe"
+        echo "%~dp0installer_output\Setup_Djouman_v1.0.0.exe"
         echo ===================================================
     ) else (
         echo ERREUR lors de la compilation de l'installeur Inno Setup.
@@ -52,7 +52,7 @@ if defined ISCC (
     echo 1. Telechargez Inno Setup gratuitement sur : https://jrsoftware.org/isdl.php
     echo 2. Installez-le, puis relancez ce script !
     echo.
-    echo L'executable portable seul reste disponible dans : "%~dp0dist\Djuma.exe"
+    echo L'executable portable seul reste disponible dans : "%~dp0dist\Djouman.exe"
 )
 
 pause

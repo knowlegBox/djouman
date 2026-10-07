@@ -1,6 +1,6 @@
 # 🌙 Djouman - Focus & Task Management
 
-**Djuma** est une application de productivité moderne conçue pour vous aider à rester concentré et à accomplir vos tâches sans distraction. Développée en Python avec **PySide6** et **SQLAlchemy**, elle combine une gestion de tâches classique avec une fonctionnalité de "Screen Blocker" innovante.
+**Djouman** est une application de productivité moderne conçue pour vous aider à rester concentré et à accomplir vos tâches sans distraction. Développée en Python avec **PySide6** et **SQLAlchemy**, elle combine une gestion de tâches classique avec une fonctionnalité de "Screen Blocker" innovante.
 
 ---
 
@@ -13,7 +13,7 @@
 - Organisation avancée par **Catégories** (Travail, Personnel, Santé...) et par **Priorités** (Basse, Moyenne, Haute, Critique).
 
 ### 🌑 Mode Focus Absolu (Screen Blocker)
-La fonctionnalité phare de Djuma :
+La fonctionnalité phare de Djouman :
 - Lorsqu'une tâche arrive à son heure de début, un **écran noir minimaliste** s'affiche en plein écran, masquant toutes vos autres fenêtres.
 - Cet écran affiche uniquement les détails de la tâche à accomplir, vous forçant à vous concentrer sur l'essentiel.
 - Vous pouvez marquer la tâche comme terminée directement depuis cet écran, ou utiliser le mode *Snooze* pour la repousser.
@@ -66,8 +66,8 @@ Si vous souhaitez distribuer l'application ou l'utiliser sans lancer de terminal
 
 1. Placez une icône nommée `icon.ico` à la racine du projet.
 2. Double-cliquez sur le fichier **`build.bat`**.
-3. L'exécutable final se trouvera dans le dossier `dist/Djuma/Djuma.exe`.
+3. L'exécutable final se trouvera dans le dossier `dist/Djouman/Djouman.exe`.
 
 ---
 
-*Prenez le contrôle de votre temps avec Djuma.*
+*Prenez le contrôle de votre temps avec Djouman.*

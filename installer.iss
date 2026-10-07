@@ -1,11 +1,11 @@
 ; =====================================================================
-; Script d'installation Inno Setup pour Djuma (Todo List Manager)
+; Script d'installation Inno Setup pour Djouman (Todo List Manager)
 ; =====================================================================
 
-#define MyAppName "Djuma"
+#define MyAppName "Djouman"
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "TodoListApp"
-#define MyAppExeName "Djuma.exe"
+#define MyAppExeName "Djouman.exe"
 
 [Setup]
 ; Identifiant unique pour l'application
@@ -18,7 +18,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 ; Répertoire où le fichier d'installation (Setup.exe) sera généré
 OutputDir=installer_output
-OutputBaseFilename=Setup_Djuma_v{#MyAppVersion}
+OutputBaseFilename=Setup_Djouman_v{#MyAppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -30,7 +30,7 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "autostart"; Description: "Lancer Djuma automatiquement au démarrage de Windows"; GroupDescription: "Options de démarrage:"; Flags: unchecked
+Name: "autostart"; Description: "Lancer Djouman automatiquement au démarrage de Windows"; GroupDescription: "Options de démarrage:"; Flags: unchecked
 
 [Files]
 ; Inclusion du binaire généré par PyInstaller

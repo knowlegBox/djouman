@@ -196,7 +196,7 @@ class TaskDialog(QDialog):
             subtask_layout.addWidget(self.subtasks_list)
             
             self.add_subtask_btn.clicked.connect(self.add_subtask)
-            self.subtasks_list.itemChanged.connect(self.subtask_toggled)
+            # L'événement itemChanged n'est plus nécessaire car nous utilisons un QCheckBox personnalisé
         else:
             # Mode création : onglet désactivé avec message
             placeholder_label = QLabel("💡 Sauvegardez d'abord la tâche pour ajouter des sous-tâches.")
@@ -379,24 +379,31 @@ class TaskDialog(QDialog):
         from models.subtask import SubTask
         subtasks = session.query(SubTask).filter(SubTask.task_id == self.task.id).order_by(SubTask.id.asc()).all()
         
-        from PySide6.QtWidgets import QListWidgetItem, QPushButton as QPB
+        from PySide6.QtWidgets import QListWidgetItem, QPushButton as QPB, QWidget, QHBoxLayout, QCheckBox
         from PySide6.QtCore import Qt, QSize
         from functools import partial
         for st in subtasks:
             item = QListWidgetItem()
+            # Réserver de l'espace pour le widget personnalisé
+            item.setSizeHint(QSize(0, 28))
+            self.subtasks_list.addItem(item)
+            
             start_text = st.start_date.strftime("%d/%m/%Y %H:%M") if st.start_date else "—"
             end_text = st.end_date.strftime("%d/%m/%Y %H:%M") if st.end_date else "—"
             duration_text = f"{st.duration} min" if st.duration is not None else ""
             item_text = f"{st.title}  [{start_text} → {end_text}]"
             if duration_text:
                 item_text += f"  ({duration_text})"
-            item.setText(item_text)
-            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            item.setCheckState(Qt.Checked if st.is_completed else Qt.Unchecked)
-            item.setData(Qt.UserRole, st.id)
-            # Réserver de l'espace pour le bouton ×
-            item.setSizeHint(QSize(0, 28))
-            self.subtasks_list.addItem(item)
+                
+            # Création du widget personnalisé pour la ligne
+            wrapper = QWidget()
+            wrapper_layout = QHBoxLayout(wrapper)
+            wrapper_layout.setContentsMargins(4, 0, 4, 0)
+            
+            # Case à cocher personnalisée
+            checkbox = QCheckBox(item_text)
+            checkbox.setChecked(st.is_completed)
+            checkbox.toggled.connect(partial(self.subtask_checkbox_toggled, st.id))
             
             # Bouton × de suppression
             del_btn = QPB("×")
@@ -408,13 +415,10 @@ class TaskDialog(QDialog):
             """)
             del_btn.clicked.connect(partial(self.delete_subtask, st.id, st.title))
             
-            # Aligner le bouton à droite via un widget wrapper
-            from PySide6.QtWidgets import QWidget, QHBoxLayout
-            wrapper = QWidget()
-            wrapper_layout = QHBoxLayout(wrapper)
-            wrapper_layout.setContentsMargins(0, 0, 4, 0)
+            wrapper_layout.addWidget(checkbox)
             wrapper_layout.addStretch()
             wrapper_layout.addWidget(del_btn)
+            
             self.subtasks_list.setItemWidget(item, wrapper)
             
         self.subtasks_list.blockSignals(False)
@@ -452,21 +456,19 @@ class TaskDialog(QDialog):
         # Sync bidirectionnelle vers le JSON
         self.task_service.sync_subtasks_to_json(self.task.id)
 
-    def subtask_toggled(self, item):
-        """Met à jour le statut de la sous-tâche et synchronise vers le JSON"""
-        st_id = item.data(Qt.UserRole)
-        is_completed = (item.checkState() == Qt.Checked)
-        
+    def subtask_checkbox_toggled(self, st_id, checked):
+        """Met à jour le statut de la sous-tâche depuis la case à cocher et synchronise vers le JSON"""
         session = self.task_service.db_service.get_session()
         from models.subtask import SubTask
         st = session.query(SubTask).filter(SubTask.id == st_id).first()
         if st:
-            st.is_completed = is_completed
+            st.is_completed = checked
             session.commit()
         session.close()
         
         # Sync bidirectionnelle vers le JSON
-        self.task_service.sync_subtasks_to_json(self.task.id)
+        if hasattr(self, 'task') and self.task:
+            self.task_service.sync_subtasks_to_json(self.task.id)
 
     def delete_subtask(self, st_id, st_title):
         """Supprime une sous-tâche après confirmation"""

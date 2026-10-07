@@ -23,7 +23,7 @@ class SettingsTab(QWidget):
         app_layout = QFormLayout(app_group)
         
         self.theme_combo = QComboBox()
-        self.theme_combo.addItem("Mode Sombre (Djuma)", "dark")
+        self.theme_combo.addItem("Mode Sombre (Djouman)", "dark")
         self.theme_combo.addItem("Mode Clair", "light")
         app_layout.addRow("Thème visuel:", self.theme_combo)
         

@@ -13,9 +13,9 @@ ICONS_DIR = ASSETS_DIR / "icons"
 
 # Emplacement utilisateur sécurisé pour les données (AppData sous Windows)
 if sys.platform == "win32":
-    DATA_DIR = Path(os.environ.get("APPDATA", Path.home())) / "Djuma"
+    DATA_DIR = Path(os.environ.get("APPDATA", Path.home())) / "Djouman"
 else:
-    DATA_DIR = Path.home() / ".djuma"
+    DATA_DIR = Path.home() / ".Djouman"
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "todo.db"
