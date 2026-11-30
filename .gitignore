@@ -32,6 +32,7 @@ MANIFEST
 #  before PyInstaller builds the exe, so as to inject date/other infos into it.
 *.manifest
 *.spec
+!packaging/Djouman.spec
 
 # Installer logs
 pip-log.txt
@@ -152,3 +153,7 @@ dmypy.json
 Thumbs.db
 design/
 Output/
+# Sorties de l’installeur
+installer_output/
+# Verrous locaux de synchronisation
+**/.djouman/tasks.lock
