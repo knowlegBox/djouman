@@ -12,7 +12,9 @@ ASSETS_DIR = APP_DIR / "assets"
 ICONS_DIR = ASSETS_DIR / "icons"
 
 # Emplacement utilisateur sécurisé pour les données (AppData sous Windows)
-if sys.platform == "win32":
+if os.environ.get("DJOUMAN_DATA_DIR"):
+    DATA_DIR = Path(os.environ["DJOUMAN_DATA_DIR"])
+elif sys.platform == "win32":
     DATA_DIR = Path(os.environ.get("APPDATA", Path.home())) / "Djouman"
 else:
     DATA_DIR = Path.home() / ".Djouman"
@@ -23,7 +25,7 @@ SETTINGS_PATH = DATA_DIR / "user_settings.json"
 
 # Migration si un fichier todo.db existait dans le dossier de l'application
 LOCAL_DB = APP_DIR / "todo.db"
-if LOCAL_DB.exists() and not DB_PATH.exists():
+if not os.environ.get("DJOUMAN_DATA_DIR") and LOCAL_DB.exists() and not DB_PATH.exists():
     try:
         shutil.copy2(LOCAL_DB, DB_PATH)
     except Exception:
@@ -31,7 +33,7 @@ if LOCAL_DB.exists() and not DB_PATH.exists():
 
 # Migration si un fichier user_settings.json existait dans config/
 LOCAL_SETTINGS = APP_DIR / "config" / "user_settings.json"
-if LOCAL_SETTINGS.exists() and not SETTINGS_PATH.exists():
+if not os.environ.get("DJOUMAN_DATA_DIR") and LOCAL_SETTINGS.exists() and not SETTINGS_PATH.exists():
     try:
         shutil.copy2(LOCAL_SETTINGS, SETTINGS_PATH)
     except Exception:
@@ -140,6 +142,11 @@ QGroupBox::title { subcontrol-origin: margin; left: 8px; padding: 0 4px 0 4px; }
 """
 
 DARK_THEME = """
+QScrollArea, QScrollArea > QWidget > QWidget {
+    background-color: #0e1511;
+    border: none;
+}
+
 QMainWindow, QDialog {
     background-color: #0e1511;
 }

@@ -34,17 +34,17 @@ class ProjectService:
                 end_date=end_date
             )
             session.add(project)
-            session.commit()
-            session.refresh(project)
+            session.flush()
             
             # Création automatique du fichier .djouman.json et des intégrations IA
             if project.local_path:
                 json_service = JsonStorageService(project.local_path)
                 json_service.ensure_file_exists(project.name)
                 json_service.setup_ai_integration()
-                
+            session.commit()
+            session.refresh(project)
             return project
-        except SQLAlchemyError as e:
+        except (SQLAlchemyError, OSError, ValueError, RuntimeError) as e:
             session.rollback()
             print(f"Erreur lors de la création du projet : {e}")
             return None

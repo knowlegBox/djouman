@@ -1,12 +1,14 @@
 from datetime import timedelta
-from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, DateTime
+from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, DateTime, UniqueConstraint
 from sqlalchemy.orm import relationship
 from .base import Base
 
 class SubTask(Base):
     __tablename__ = 'subtasks'
+    __table_args__ = (UniqueConstraint('task_id', 'sync_id'),)
 
     id = Column(Integer, primary_key=True)
+    sync_id = Column(String(36), nullable=True)
     title = Column(String(255), nullable=False)
     is_completed = Column(Boolean, default=False)
     
