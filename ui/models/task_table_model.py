@@ -20,10 +20,11 @@ class TaskTableModel(QAbstractTableModel):
             "Statut",
             "Priorité",
             "Durée",
-            "Projet",
+            "Domaine / Projet",
             "Début",
             "Fin",
-            "Créée le"
+            "Créée le",
+            "Échéance"
         ]
     
     def rowCount(self, parent=None):
@@ -61,6 +62,8 @@ class TaskTableModel(QAbstractTableModel):
             elif column == 4:  # Durée
                 return format_duration(task.duration) if task.duration else "-"
             elif column == 5:  # Projet
+                if task.context == 'personal':
+                    return task.domain or "Non classée"
                 return task.project.name if task.project else "Aucun"
             elif column == 6:  # Début
                 return task.start_date.strftime("%d/%m/%Y %H:%M") if task.start_date else "-"
@@ -68,6 +71,8 @@ class TaskTableModel(QAbstractTableModel):
                 return task.end_date.strftime("%d/%m/%Y %H:%M") if task.end_date else "-"
             elif column == 8:  # Créée le
                 return task.created_at.strftime("%d/%m/%Y %H:%M")
+            elif column == 9:
+                return task.due_date.strftime("%d/%m/%Y %H:%M") if task.due_date else "-"
         
         elif role == Qt.BackgroundRole:
             # Couleur de fond selon le statut

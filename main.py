@@ -16,14 +16,13 @@ from PySide6.QtGui import QIcon
 from ui.main_window import MainWindow
 from services import DatabaseService, ProjectService, WorkSessionService
 from config.settings import DEFAULT_STYLES
-from utils.startup import register_startup
 
 
 def setup_application():
     """Configure l'application Qt"""
     app = QApplication([])
     app.setApplicationName("Djouman")
-    app.setApplicationVersion("1.0.0")
+    app.setApplicationVersion("1.1.0")
     app.setOrganizationName("Djouman")
     
     # Configuration de l'icône de l'application
@@ -78,8 +77,6 @@ def main():
     print("🚀 Démarrage de Todo List Manager...")
     
     try:
-        register_startup()
-
         # Configuration de l'application Qt
         app = setup_application()
         print("✅ Application Qt configurée")
@@ -99,6 +96,9 @@ def main():
         print("🖥️ Création de l'interface utilisateur...")
         window = MainWindow()
         window.show()
+        if "--smoke-test" in sys.argv:
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(500, window.close)
         print("✅ Interface utilisateur créée et affichée")
         
         # Message de démarrage réussi

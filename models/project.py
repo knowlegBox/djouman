@@ -1,3 +1,4 @@
+from utils.clock import utc_now
 """
 Modèle de projet pour l'application Todo List
 """
@@ -21,7 +22,7 @@ class Project(Base):
     status = Column(String(50), default="actif") # actif, archivé, en pause
     start_date = Column(DateTime)
     end_date = Column(DateTime)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     
     # Relations
     tasks = relationship("Task", back_populates="project", lazy="select", cascade="all, delete-orphan")

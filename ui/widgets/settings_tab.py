@@ -23,7 +23,7 @@ class SettingsTab(QWidget):
         app_layout = QFormLayout(app_group)
         
         self.theme_combo = QComboBox()
-        self.theme_combo.addItem("Mode Sombre (Djuma)", "dark")
+        self.theme_combo.addItem("Mode Sombre (Djouman)", "dark")
         self.theme_combo.addItem("Mode Clair", "light")
         app_layout.addRow("Thème visuel:", self.theme_combo)
         
@@ -69,6 +69,9 @@ class SettingsTab(QWidget):
         layout.addWidget(app_group)
         layout.addWidget(notif_group)
         layout.addWidget(task_group)
+        from ui.widgets.ai_settings import AISettingsWidget
+        self.ai_settings = AISettingsWidget(self.settings_service)
+        layout.addWidget(self.ai_settings)
         layout.addLayout(btn_layout)
         layout.addStretch()
 

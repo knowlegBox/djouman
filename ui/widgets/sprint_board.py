@@ -104,7 +104,7 @@ class SprintBoardTab(QWidget):
         self.backlog_list.clear()
         self.sprint_list.clear()
         
-        tasks = self.task_service.get_all_tasks()
+        tasks = [task for task in self.task_service.get_all_tasks() if task.context == "projects"]
         
         for task in tasks:
             if task.status == 'completed':

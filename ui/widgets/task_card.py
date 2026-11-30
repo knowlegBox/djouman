@@ -59,6 +59,8 @@ class TaskCard(QFrame):
         
         # Projet (cercle vide)
         cat_name = self.task.project.name if self.task.project else "Sans projet"
+        if self.task.context == 'personal':
+            cat_name = self.task.domain or "Non classée"
         cat_color = self.task.project.color if self.task.project else "#86948a"
         
         self.cat_dot = QLabel("○")
@@ -178,8 +180,41 @@ class TaskCard(QFrame):
         
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            self.clicked.emit(self.task)
+            self.drag_start_position = event.pos()
             
+    def mouseMoveEvent(self, event):
+        if not (event.buttons() & Qt.LeftButton):
+            return
+        if not hasattr(self, 'drag_start_position'):
+            return
+            
+        from PySide6.QtWidgets import QApplication
+        if (event.pos() - self.drag_start_position).manhattanLength() < QApplication.startDragDistance():
+            return
+            
+        from PySide6.QtGui import QDrag
+        from PySide6.QtCore import QMimeData
+        
+        drag = QDrag(self)
+        mime_data = QMimeData()
+        mime_data.setText(str(self.task.id))
+        drag.setMimeData(mime_data)
+        
+        # Optionnel: rendre le drag plus visuel en attachant l'image du widget
+        pixmap = self.grab()
+        drag.setPixmap(pixmap)
+        drag.setHotSpot(event.pos())
+        
+        drag.exec_(Qt.MoveAction)
+        
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            if hasattr(self, 'drag_start_position'):
+                from PySide6.QtWidgets import QApplication
+                if (event.pos() - self.drag_start_position).manhattanLength() < QApplication.startDragDistance():
+                    self.clicked.emit(self.task)
+                delattr(self, 'drag_start_position')
+
     def mouseDoubleClickEvent(self, event):
         if event.button() == Qt.LeftButton:
             self.double_clicked.emit(self.task)

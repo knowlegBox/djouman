@@ -1,3 +1,4 @@
+from utils.clock import utc_now
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton, QFrame
 from PySide6.QtCore import QTimer, Qt, Signal
 from datetime import datetime
@@ -120,7 +121,7 @@ class TimerWidget(QFrame):
     def update_display(self):
         """Met à jour le chronomètre"""
         if self.active_session_start:
-            delta = datetime.utcnow() - self.active_session_start
+            delta = utc_now() - self.active_session_start
             seconds = int(delta.total_seconds())
             hours = seconds // 3600
             minutes = (seconds % 3600) // 60

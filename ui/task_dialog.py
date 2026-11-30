@@ -14,18 +14,21 @@ from config.settings import PRIORITY_LEVELS, STATUS_OPTIONS
 class TaskDialog(QDialog):
     """Dialogue pour créer ou modifier une tâche"""
     
-    def __init__(self, task_service: TaskService, project_service: ProjectService, task=None, settings_service=None, parent=None):
+    def __init__(self, task_service: TaskService, project_service: ProjectService, task=None, settings_service=None, parent=None, default_context="projects"):
         super().__init__(parent)
         self.task_service = task_service
         self.project_service = project_service
         self.settings_service = settings_service
         self.task = task
+        self.default_context = default_context
         
         self.setup_ui()
         self.load_projects()
         
         if task:
             self.load_task_data()
+        self.context_combo.setCurrentIndex(self.context_combo.findData(task.context if task else default_context))
+        self.update_context_fields()
     
     def setup_ui(self):
         """Configure l'interface utilisateur"""
@@ -38,6 +41,37 @@ class TaskDialog(QDialog):
         # Formulaire principal
         form_group = QGroupBox("Informations de la tâche")
         form_layout = QFormLayout(form_group)
+        self.form_layout = form_layout
+        self.context_combo = QComboBox()
+        self.context_combo.addItem("Personnel", "personal")
+        self.context_combo.addItem("Projets / Développement", "projects")
+        form_layout.addRow("Mode:", self.context_combo)
+        self.kind_combo = QComboBox()
+        self.kind_combo.addItem("Tâche", "task"); self.kind_combo.addItem("Rendez-vous", "event")
+        form_layout.addRow("Nature:", self.kind_combo)
+        self.location_input = QLineEdit(); form_layout.addRow("Lieu:", self.location_input)
+        self.recurrence_combo = QComboBox()
+        for text, value in [("Aucune", "none"), ("Chaque jour", "daily"), ("Chaque semaine", "weekly"), ("Chaque mois", "monthly")]:
+            self.recurrence_combo.addItem(text, value)
+        form_layout.addRow("Répétition:", self.recurrence_combo)
+        self.enable_repeat_until = QCheckBox("Répéter jusqu’au")
+        self.repeat_until = QDateTimeEdit(QDateTime.currentDateTime().addDays(90))
+        self.repeat_until.setCalendarPopup(True); self.repeat_until.setDisplayFormat("dd/MM/yyyy HH:mm")
+        self.repeat_until.setEnabled(False)
+        self.enable_repeat_until.toggled.connect(self.repeat_until.setEnabled)
+        form_layout.addRow(self.enable_repeat_until, self.repeat_until)
+        if self.task:
+            self.recurrence_combo.setEnabled(False)
+            self.enable_repeat_until.setEnabled(False); self.repeat_until.setEnabled(False)
+            if self.task.series_id:
+                note = QLabel("Vous modifiez uniquement cette occurrence. Pour changer le rythme, arrêtez la série puis créez-en une nouvelle.")
+                note.setWordWrap(True); form_layout.addRow(note)
+                stop = QPushButton("Arrêter les répétitions à venir")
+                stop.clicked.connect(self.stop_series); form_layout.addRow(stop)
+        self.domain_combo = QComboBox()
+        self.domain_combo.setEditable(True)
+        self.domain_combo.addItems(["", "Maison", "Santé", "Administratif", "Apprentissage", "Travail", "Loisirs"])
+        form_layout.addRow("Domaine:", self.domain_combo)
         
         # Titre
         self.title_input = QLineEdit()
@@ -46,7 +80,8 @@ class TaskDialog(QDialog):
         
         # Type
         self.type_combo = QComboBox()
-        self.type_combo.addItems(["feature", "bug", "refactor", "test", "doc", "hotfix"])
+        self.type_combo.addItems(["task", "feature", "bug", "refactor", "test", "doc", "hotfix"])
+        self.type_combo.setCurrentText('task' if self.default_context == 'personal' else 'feature')
         form_layout.addRow("Type:", self.type_combo)
         
         # Projet
@@ -105,10 +140,15 @@ class TaskDialog(QDialog):
         form_layout.addRow("Durée est.:", self.duration_input)
         
         # Dates (Début et Fin)
-        from PySide6.QtWidgets import QDateTimeEdit
-        from PySide6.QtCore import QDateTime
         
-        self.enable_start_date = QCheckBox("Planifier")
+        self.enable_due_date = QCheckBox("Date limite")
+        self.due_date_input = QDateTimeEdit(QDateTime.currentDateTime())
+        self.due_date_input.setCalendarPopup(True)
+        self.due_date_input.setDisplayFormat("dd/MM/yyyy HH:mm")
+        self.due_date_input.setEnabled(False)
+        self.enable_due_date.toggled.connect(self.due_date_input.setEnabled)
+        form_layout.addRow(self.enable_due_date, self.due_date_input)
+        self.enable_start_date = QCheckBox("Planifier un créneau")
         
         dates_layout = QHBoxLayout()
         self.start_date_input = QDateTimeEdit(QDateTime.currentDateTime())
@@ -130,13 +170,20 @@ class TaskDialog(QDialog):
         self.enable_start_date.toggled.connect(self.end_date_input.setEnabled)
         
         form_layout.addRow(self.enable_start_date, dates_layout)
+        self.schedule_locked = QCheckBox('Créneau fixe : ne pas déplacer dans les propositions')
+        form_layout.addRow(self.schedule_locked)
+        dev_note = QLabel('Développement : types feature, bug, refactor, test ou hotfix en mode Projets. Les autres tâches sont placées hors des plages de développement.')
+        dev_note.setWordWrap(True); self.dev_note = dev_note
+        form_layout.addRow(dev_note)
         
         # Auto-calcul de la date de fin
         self.duration_input.valueChanged.connect(self.calculate_end_date)
         self.start_date_input.dateTimeChanged.connect(self.calculate_end_date)
         
         self.tabs = QTabWidget()
-        self.tabs.addTab(form_group, "Détails")
+        from PySide6.QtWidgets import QScrollArea
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(form_group)
+        self.tabs.addTab(scroll, "Détails")
         
         # Onglet Historique Temps
         self.time_tab = QWidget()
@@ -196,7 +243,7 @@ class TaskDialog(QDialog):
             subtask_layout.addWidget(self.subtasks_list)
             
             self.add_subtask_btn.clicked.connect(self.add_subtask)
-            self.subtasks_list.itemChanged.connect(self.subtask_toggled)
+            # L'événement itemChanged n'est plus nécessaire car nous utilisons un QCheckBox personnalisé
         else:
             # Mode création : onglet désactivé avec message
             placeholder_label = QLabel("💡 Sauvegardez d'abord la tâche pour ajouter des sous-tâches.")
@@ -223,7 +270,28 @@ class TaskDialog(QDialog):
         # Connexions
         self.save_btn.clicked.connect(self.save_task)
         self.cancel_btn.clicked.connect(self.reject)
+        self.context_combo.currentIndexChanged.connect(self.update_context_fields)
+        self.kind_combo.currentIndexChanged.connect(self.on_kind_changed)
     
+    def on_kind_changed(self, *_):
+        if self.kind_combo.currentData() == 'event':
+            self.enable_start_date.setChecked(True)
+            if not self.duration_input.value(): self.duration_input.setValue(60)
+
+    def stop_series(self):
+        from PySide6.QtWidgets import QMessageBox
+        if QMessageBox.question(self, "Arrêter la série", "Annuler les répétitions futures ? Les occurrences passées et terminées seront conservées.") != QMessageBox.Yes:
+            return
+        if self.task_service.stop_series(self.task.id):
+            QMessageBox.information(self, "Série arrêtée", "La série est arrêtée et ses occurrences futures sont annulées.")
+        else: self.show_error("La série n’a pas pu être arrêtée")
+
+    def update_context_fields(self, *_):
+        personal = self.context_combo.currentData() == 'personal'
+        self.form_layout.setRowVisible(self.domain_combo, personal)
+        for widget in (self.type_combo, self.project_combo, self.branch_input, self.ticket_input, self.effort_combo, self.dev_note):
+            self.form_layout.setRowVisible(widget, not personal)
+
     def load_projects(self):
         """Charge les projets disponibles"""
         self.project_combo.clear()
@@ -239,6 +307,16 @@ class TaskDialog(QDialog):
             return
         
         self.title_input.setText(self.task.title)
+        self.domain_combo.setCurrentText(self.task.domain or '')
+        self.kind_combo.setCurrentIndex(self.kind_combo.findData(self.task.kind))
+        self.location_input.setText(self.task.location or '')
+        self.schedule_locked.setChecked(bool(self.task.schedule_locked))
+        self.recurrence_combo.setCurrentIndex(self.recurrence_combo.findData(self.task.recurrence))
+        if self.task.recurrence_until:
+            self.enable_repeat_until.setChecked(True); self.repeat_until.setDateTime(self.task.recurrence_until)
+        if self.task.due_date:
+            self.enable_due_date.setChecked(True)
+            self.due_date_input.setDateTime(self.task.due_date)
         self.description_input.setPlainText(self.task.description or "")
         self.type_combo.setCurrentText(self.task.task_type or "feature")
         self.branch_input.setText(self.task.branch or "")
@@ -264,7 +342,6 @@ class TaskDialog(QDialog):
         
         self.duration_input.setValue(self.task.duration or 0)
         
-        from PySide6.QtCore import QDateTime
         if hasattr(self.task, 'start_date') and self.task.start_date:
             self.enable_start_date.setChecked(True)
             self.start_date_input.setDateTime(self.task.start_date)
@@ -339,6 +416,12 @@ class TaskDialog(QDialog):
         
         kwargs = {
             'title': title,
+            'schedule_locked': self.schedule_locked.isChecked(),
+            'context': self.context_combo.currentData(),
+            'kind': self.kind_combo.currentData(),
+            'location': self.location_input.text().strip() or None,
+            'domain': self.domain_combo.currentText().strip() or None,
+            'due_date': self.due_date_input.dateTime().toPython() if self.enable_due_date.isChecked() else None,
             'description': self.description_input.toPlainText().strip(),
             'task_type': self.type_combo.currentText(),
             'branch': self.branch_input.text().strip(),
@@ -349,11 +432,18 @@ class TaskDialog(QDialog):
             'is_blocked': self.blocked_checkbox.isChecked(),
             'blocked_reason': self.blocked_reason.text().strip() if self.blocked_checkbox.isChecked() else "",
             'duration': duration,
-            'project_id': self.project_combo.currentData(),
+            'project_id': self.project_combo.currentData() if self.context_combo.currentData() == 'projects' else None,
             'start_date': self.start_date_input.dateTime().toPython() if self.enable_start_date.isChecked() else None,
             'end_date': self.end_date_input.dateTime().toPython() if self.enable_start_date.isChecked() else None
         }
         
+        if self.kind_combo.currentData() == 'event':
+            if not kwargs['start_date'] or not kwargs['end_date'] or kwargs['end_date'] <= kwargs['start_date']:
+                self.show_error("Un rendez-vous nécessite un créneau valide"); return
+            kwargs['duration'] = int((kwargs['end_date'] - kwargs['start_date']).total_seconds() / 60)
+        if not self.task:
+            kwargs['recurrence'] = self.recurrence_combo.currentData()
+            kwargs['recurrence_until'] = self.repeat_until.dateTime().toPython() if self.enable_repeat_until.isChecked() else None
         if self.task:
             success = self.task_service.update_task(self.task.id, **kwargs)
         else:
@@ -362,7 +452,7 @@ class TaskDialog(QDialog):
         if success:
             self.accept()
         else:
-            self.show_error("Erreur lors de la sauvegarde")
+            self.show_error(self.task_service.last_error or "Erreur lors de la sauvegarde")
     
     def show_error(self, message):
         from PySide6.QtWidgets import QMessageBox
@@ -379,24 +469,31 @@ class TaskDialog(QDialog):
         from models.subtask import SubTask
         subtasks = session.query(SubTask).filter(SubTask.task_id == self.task.id).order_by(SubTask.id.asc()).all()
         
-        from PySide6.QtWidgets import QListWidgetItem, QPushButton as QPB
+        from PySide6.QtWidgets import QListWidgetItem, QPushButton as QPB, QWidget, QHBoxLayout, QCheckBox
         from PySide6.QtCore import Qt, QSize
         from functools import partial
         for st in subtasks:
             item = QListWidgetItem()
+            # Réserver de l'espace pour le widget personnalisé
+            item.setSizeHint(QSize(0, 28))
+            self.subtasks_list.addItem(item)
+            
             start_text = st.start_date.strftime("%d/%m/%Y %H:%M") if st.start_date else "—"
             end_text = st.end_date.strftime("%d/%m/%Y %H:%M") if st.end_date else "—"
             duration_text = f"{st.duration} min" if st.duration is not None else ""
             item_text = f"{st.title}  [{start_text} → {end_text}]"
             if duration_text:
                 item_text += f"  ({duration_text})"
-            item.setText(item_text)
-            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
-            item.setCheckState(Qt.Checked if st.is_completed else Qt.Unchecked)
-            item.setData(Qt.UserRole, st.id)
-            # Réserver de l'espace pour le bouton ×
-            item.setSizeHint(QSize(0, 28))
-            self.subtasks_list.addItem(item)
+                
+            # Création du widget personnalisé pour la ligne
+            wrapper = QWidget()
+            wrapper_layout = QHBoxLayout(wrapper)
+            wrapper_layout.setContentsMargins(4, 0, 4, 0)
+            
+            # Case à cocher personnalisée
+            checkbox = QCheckBox(item_text)
+            checkbox.setChecked(st.is_completed)
+            checkbox.toggled.connect(partial(self.subtask_checkbox_toggled, st.id))
             
             # Bouton × de suppression
             del_btn = QPB("×")
@@ -408,13 +505,10 @@ class TaskDialog(QDialog):
             """)
             del_btn.clicked.connect(partial(self.delete_subtask, st.id, st.title))
             
-            # Aligner le bouton à droite via un widget wrapper
-            from PySide6.QtWidgets import QWidget, QHBoxLayout
-            wrapper = QWidget()
-            wrapper_layout = QHBoxLayout(wrapper)
-            wrapper_layout.setContentsMargins(0, 0, 4, 0)
+            wrapper_layout.addWidget(checkbox)
             wrapper_layout.addStretch()
             wrapper_layout.addWidget(del_btn)
+            
             self.subtasks_list.setItemWidget(item, wrapper)
             
         self.subtasks_list.blockSignals(False)
@@ -434,39 +528,21 @@ class TaskDialog(QDialog):
         title = self.subtask_input.text().strip()
         if not title or not self.task: return
         
-        session = self.task_service.db_service.get_session()
-        from models.subtask import SubTask
-        st = SubTask(title=title, task_id=self.task.id)
-
-        st.start_date = self.subtask_start_input.dateTime().toPython()
-        st.duration = self.subtask_duration_input.value()
-        st.refresh_end_date()
-
-        session.add(st)
-        session.commit()
-        session.close()
-        
+        if not self.task_service.create_subtask(
+            self.task.id, title,
+            start_date=self.subtask_start_input.dateTime().toPython(),
+            duration=self.subtask_duration_input.value(),
+        ):
+            self.show_error("Impossible d'enregistrer la sous-tâche. Vérifiez le fichier JSON du projet.")
+            return
         self.subtask_input.clear()
         self.load_subtasks()
-        
-        # Sync bidirectionnelle vers le JSON
-        self.task_service.sync_subtasks_to_json(self.task.id)
 
-    def subtask_toggled(self, item):
-        """Met à jour le statut de la sous-tâche et synchronise vers le JSON"""
-        st_id = item.data(Qt.UserRole)
-        is_completed = (item.checkState() == Qt.Checked)
-        
-        session = self.task_service.db_service.get_session()
-        from models.subtask import SubTask
-        st = session.query(SubTask).filter(SubTask.id == st_id).first()
-        if st:
-            st.is_completed = is_completed
-            session.commit()
-        session.close()
-        
-        # Sync bidirectionnelle vers le JSON
-        self.task_service.sync_subtasks_to_json(self.task.id)
+    def subtask_checkbox_toggled(self, st_id, checked):
+        """Met à jour le statut de la sous-tâche depuis la case à cocher et synchronise vers le JSON"""
+        if not self.task_service.update_subtask(st_id, is_completed=checked):
+            self.show_error("Impossible d'enregistrer la sous-tâche. Vérifiez le fichier JSON du projet.")
+            self.load_subtasks()
 
     def delete_subtask(self, st_id, st_title):
         """Supprime une sous-tâche après confirmation"""
@@ -480,18 +556,9 @@ class TaskDialog(QDialog):
         if reply != QMessageBox.Yes:
             return
         
-        session = self.task_service.db_service.get_session()
-        from models.subtask import SubTask
-        st = session.query(SubTask).filter(SubTask.id == st_id).first()
-        if st:
-            session.delete(st)
-            session.commit()
-        session.close()
-        
+        if not self.task_service.delete_subtask(st_id):
+            self.show_error("Impossible de supprimer la sous-tâche. Vérifiez le fichier JSON du projet.")
         self.load_subtasks()
-        
-        # Sync bidirectionnelle vers le JSON
-        self.task_service.sync_subtasks_to_json(self.task.id)
 
     def calculate_end_date(self):
         """Calcule automatiquement la date de fin en fonction de la date de début et de la durée"""

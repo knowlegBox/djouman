@@ -1,3 +1,4 @@
+from utils.clock import utc_now
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QSpacerItem, QSizePolicy
 from PySide6.QtCore import Qt, Signal, QTimer
 from PySide6.QtGui import QFont, QColor
@@ -131,7 +132,7 @@ class FocusModeWidget(QWidget):
         session = self.work_session_service.get_active_session()
         if session and self.active_task and session.task_id == self.active_task.id:
             from datetime import datetime
-            delta = datetime.utcnow() - session.start_time
+            delta = utc_now() - session.start_time
             seconds = int(delta.total_seconds())
             hours = seconds // 3600
             minutes = (seconds % 3600) // 60

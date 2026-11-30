@@ -363,37 +363,18 @@ class GanttTab(QWidget):
         self.update_date_label()
         
     def on_item_dates_changed(self, item, is_subtask, parent, start_dt, end_dt):
-        session = self.task_service.db_service.get_session()
-        try:
-            if is_subtask:
-                from models.subtask import SubTask
-                st = session.query(SubTask).filter(SubTask.id == item.id).first()
-                if st:
-                    st.start_date = start_dt
-                    st.end_date = end_dt
-                    st.duration = int((end_dt - start_dt).total_seconds() / 60)
-                session.commit()
-                # Update parent bounds
-                self.task_service.update_parent_task_dates(parent.id)
-            else:
-                from models.task import Task
-                t = session.query(Task).filter(Task.id == item.id).first()
-                if t:
-                    t.start_date = start_dt
-                    t.end_date = end_dt
-                    t.duration = int((end_dt - start_dt).total_seconds() / 60)
-                session.commit()
-                self.task_service.update_task(t.id)
-                
-            # Reload tasks from main window
-            main_win = self.window()
-            if hasattr(main_win, 'filter_tasks'):
-                main_win.filter_tasks()
-        except Exception as e:
-            session.rollback()
-            print(f"Erreur update dates gantt: {e}")
-        finally:
-            session.close()
+        values = dict(start_date=start_dt, end_date=end_dt,
+                      duration=int((end_dt - start_dt).total_seconds() / 60))
+        if is_subtask:
+            success = self.task_service.update_subtask(item.id, **values)
+        else:
+            success = self.task_service.update_task(item.id, **values)
+        if not success:
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Planification", "Impossible d'enregistrer les dates. Vérifiez le fichier JSON du projet.")
+        main_win = self.window()
+        if hasattr(main_win, 'filter_tasks'):
+            main_win.filter_tasks()
 
     def go_prev(self):
         self.gantt_widget.set_start_date(self.gantt_widget.start_date - datetime.timedelta(days=7))

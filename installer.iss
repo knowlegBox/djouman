@@ -1,28 +1,38 @@
 ; =====================================================================
-; Script d'installation Inno Setup pour Djuma (Todo List Manager)
+; Script d'installation Inno Setup pour Djouman (Todo List Manager)
 ; =====================================================================
 
-#define MyAppName "Djuma"
-#define MyAppVersion "1.0.0"
+#define MyAppName "Djouman"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "TodoListApp"
-#define MyAppExeName "Djuma.exe"
+#define MyAppExeName "Djouman.exe"
+#ifndef AppBinary
+  #define AppBinary "dist\Djouman.exe"
+#endif
+#ifndef ApplicationId
+  #define ApplicationId "{{D3J0UMAN-TODO-LIST-APP-GUID}}"
+#endif
 
 [Setup]
 ; Identifiant unique pour l'application
-AppId={{D3J0UMAN-TODO-LIST-APP-GUID}}
+AppId={#ApplicationId}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={autopf}\{#MyAppName}
+DefaultDirName={localappdata}\Programs\{#MyAppName}
+PrivilegesRequired=lowest
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 ; Répertoire où le fichier d'installation (Setup.exe) sera généré
 OutputDir=installer_output
-OutputBaseFilename=Setup_Djuma_v{#MyAppVersion}
+OutputBaseFilename=Setup_Djouman_v{#MyAppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesInstallIn64BitMode=x64
+SetupIconFile=assets\icons\app_icon.ico
+UninstallDisplayIcon={app}\Djouman.exe
+ArchitecturesInstallIn64BitMode=x64os
+ArchitecturesAllowed=x64os
 
 ; Langue du programme d'installation
 [Languages]
@@ -30,11 +40,11 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "autostart"; Description: "Lancer Djuma automatiquement au démarrage de Windows"; GroupDescription: "Options de démarrage:"; Flags: unchecked
+Name: "autostart"; Description: "Lancer Djouman automatiquement au démarrage de Windows"; GroupDescription: "Options de démarrage:"; Flags: unchecked
 
 [Files]
 ; Inclusion du binaire généré par PyInstaller
-Source: "dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#AppBinary}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

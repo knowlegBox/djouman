@@ -2,6 +2,7 @@ import os
 import json
 from pathlib import Path
 from config.settings import SETTINGS_PATH
+from utils.atomic_json import atomic_write_json
 
 class SettingsService:
     """Service de gestion des paramètres utilisateur"""
@@ -42,10 +43,8 @@ class SettingsService:
             self.settings = settings
             
         # Créer le dossier parent s'il n'existe pas
-        os.makedirs(os.path.dirname(str(self.config_path)), exist_ok=True)
         try:
-            with open(self.config_path, 'w', encoding='utf-8') as f:
-                json.dump(self.settings, f, indent=4)
+            atomic_write_json(self.config_path, self.settings)
             return True
         except Exception as e:
             print(f"Erreur de sauvegarde des paramètres: {e}")

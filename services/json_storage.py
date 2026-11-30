@@ -1,5 +1,7 @@
 import json
 import os
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, List, Optional, Any
 
@@ -21,12 +23,7 @@ class JsonStorageService:
                 import shutil
                 shutil.move(str(old_file), str(self.file_path))
                 print(f"📦 Migration de l'ancien fichier vers {self.file_path}")
-            else:
-                old_file.unlink() # Nettoyage si le nouveau existe déjà
-                
-        old_instructions = self.project_path / "djouman-instructions.md"
-        if old_instructions.exists():
-            old_instructions.unlink() # Nettoyage de l'ancien fichier à la racine
+            # Si les deux existent, conserver l'ancien fichier pour récupération.
 
     def _get_default_schema(self, project_name: str) -> Dict[str, Any]:
         return {
@@ -37,9 +34,9 @@ class JsonStorageService:
     def ensure_file_exists(self, project_name: str = "Nouveau Projet") -> None:
         """Crée le fichier avec le schéma par défaut s'il n'existe pas."""
         self.djouman_dir.mkdir(parents=True, exist_ok=True)
-        if not self.file_path.exists():
-            print(f"📁 Création du fichier de tâches local : {self.file_path}")
-            self.write_data(self._get_default_schema(project_name))
+        with self.transaction() as data:
+            if not self.file_path.exists():
+                data["project_name"] = project_name
 
     def setup_ai_integration(self) -> None:
         """Met en place les fichiers pour l'automatisation IA (hooks et instructions)."""
@@ -88,6 +85,8 @@ class JsonStorageService:
             "  ]\n"
             "}\n"
             "```\n\n"
+            "Conserve toujours les champs `id` existants (UUID). Pour supprimer une tâche ou sous-tâche, conserve son objet avec `deleted: true`. Ne retire pas les marqueurs.\n"
+            "Préserve les métadonnées inconnues et les deux listes `tasks` et `epics` si elles existent. Écris via un fichier temporaire puis remplacement atomique.\n"
             "5. Pour chaque sous-tâche, estime de manière réaliste le temps nécessaire en minutes (`duration`).\n"
             "6. La `duration` de la tâche parente DOIT être la somme mathématique exacte des durées de ses sous-tâches.\n"
             "7. Ne génère aucun autre texte d'accompagnement, retourne uniquement le JSON valide."
@@ -130,15 +129,71 @@ class JsonStorageService:
         
         try:
             with open(self.file_path, 'r', encoding='utf-8') as f:
-                return json.load(f)
+                data = json.load(f)
+            if not isinstance(data, dict):
+                raise ValueError("La racine du fichier de tâches doit être un objet JSON")
+            for key in ("tasks", "epics"):
+                if key in data and not isinstance(data[key], list):
+                    raise ValueError(f"{key} doit être une liste")
+            return data
         except json.JSONDecodeError:
-            print(f"Erreur de décodage JSON dans {self.file_path}. Fichier potentiellement corrompu.")
-            return self._get_default_schema(self.project_path.name)
+            raise ValueError(f"JSON invalide : {self.file_path}. Le fichier est conservé.") from None
 
     def write_data(self, data: Dict[str, Any]) -> None:
         """Écrit les données dans le fichier JSON."""
-        with open(self.file_path, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
+        with self.transaction() as current:
+            current.clear()
+            current.update(data)
+
+    def _atomic_write(self, data):
+        from utils.atomic_json import atomic_write_json
+        atomic_write_json(self.file_path, data)
+
+    @contextmanager
+    def transaction(self):
+        """Verrou interprocessus et contrôle optimiste des éditeurs externes.
+
+        Toute modification doit être calculée dans ce contexte. Un éditeur externe
+        doit également utiliser un remplacement atomique et conserver les UUID.
+        """
+        self.djouman_dir.mkdir(parents=True, exist_ok=True)
+        lock_path = self.djouman_dir / "tasks.lock"
+        with open(lock_path, "a+b") as lock:
+            lock.seek(0, os.SEEK_END)
+            if lock.tell() == 0:
+                lock.write(b"0")
+                lock.flush()
+            deadline = time.monotonic() + 5
+            while True:
+                try:
+                    lock.seek(0)
+                    if os.name == "nt":
+                        import msvcrt
+                        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"Fichier occupé : {self.file_path}")
+                    time.sleep(0.05)
+            try:
+                original = self.file_path.read_bytes() if self.file_path.exists() else None
+                data = self.read_data()
+                before = json.dumps(data, sort_keys=True, ensure_ascii=False)
+                yield data
+                if original is None or json.dumps(data, sort_keys=True, ensure_ascii=False) != before:
+                    latest = self.file_path.read_bytes() if self.file_path.exists() else None
+                    if latest != original:
+                        raise RuntimeError("Le fichier JSON a changé pendant la synchronisation. Réessayez.")
+                    self._atomic_write(data)
+            finally:
+                lock.seek(0)
+                if os.name == "nt":
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    fcntl.flock(lock, fcntl.LOCK_UN)
 
     def get_tasks(self) -> List[Dict[str, Any]]:
         """Retourne la liste des tâches."""
@@ -147,33 +202,28 @@ class JsonStorageService:
 
     def add_task(self, task: Dict[str, Any]) -> None:
         """Ajoute une nouvelle tâche."""
-        data = self.read_data()
-        if "tasks" not in data:
-            data["tasks"] = []
-        data["tasks"].append(task)
-        self.write_data(data)
+        from .task_sync import identity
+        with self.transaction() as data:
+            identity(task)
+            data.setdefault("tasks", []).append(task)
 
     def update_task(self, task_id: str, updated_task: Dict[str, Any]) -> bool:
         """Met à jour une tâche existante. Retourne True si modifiée, False sinon."""
-        data = self.read_data()
-        tasks = data.get("tasks", [])
-        
-        for i, t in enumerate(tasks):
-            if t.get("id") == task_id:
-                tasks[i] = updated_task
-                self.write_data(data)
-                return True
+        from .task_sync import nodes
+        with self.transaction() as data:
+            for task in nodes(data):
+                if task.get("id") == task_id:
+                    task.update(updated_task)
+                    task["id"] = task_id
+                    return True
         return False
 
     def delete_task(self, task_id: str) -> bool:
         """Supprime une tâche. Retourne True si supprimée, False sinon."""
-        data = self.read_data()
-        tasks = data.get("tasks", [])
-        
-        initial_length = len(tasks)
-        data["tasks"] = [t for t in tasks if t.get("id") != task_id]
-        
-        if len(data["tasks"]) < initial_length:
-            self.write_data(data)
-            return True
+        from .task_sync import nodes
+        with self.transaction() as data:
+            for task in nodes(data):
+                if task.get("id") == task_id:
+                    task["deleted"] = True
+                    return True
         return False

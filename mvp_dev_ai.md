@@ -1,4 +1,4 @@
-# MVP : Djuma orienté développeur + extension VS Code
+# MVP : Djouman orienté développeur + extension VS Code
 
 ## Objectif
 Créer un produit de productivité pour développeurs qui combine :
