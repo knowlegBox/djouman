@@ -59,6 +59,8 @@ class TaskCard(QFrame):
         
         # Projet (cercle vide)
         cat_name = self.task.project.name if self.task.project else "Sans projet"
+        if self.task.context == 'personal':
+            cat_name = self.task.domain or "Non classée"
         cat_color = self.task.project.color if self.task.project else "#86948a"
         
         self.cat_dot = QLabel("○")

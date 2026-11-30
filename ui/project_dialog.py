@@ -106,7 +106,7 @@ class ProjectDialog(QDialog):
         
         # Statut
         self.status_combo = QComboBox()
-        self.status_combo.addItems(["actif", "archivé", "en pause"])
+        self.status_combo.addItems(["actif", "clôturé", "archivé", "en pause"])
         form_layout.addRow("Statut:", self.status_combo)
         
         # Dates

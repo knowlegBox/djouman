@@ -27,15 +27,33 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.settings_service = SettingsService()
+        self.mode = self.settings_service.get("active_mode", "projects")
+        if self.mode not in {"personal", "projects"}:
+            self.mode = "projects"
         self.db_service = DatabaseService()
         self.task_service = TaskService(self.db_service)
         self.project_service = ProjectService(self.db_service)
         self.work_session_service = WorkSessionService(self.db_service)
+        from ui.development_monitor import DevelopmentMonitor
+        self.development_monitor = DevelopmentMonitor(self.project_service, self.work_session_service,
+            self.settings_service, self)
+        from ui.automatic_planning import AutomaticPlanning
+        self.automatic_planning = AutomaticPlanning(self.task_service, self.development_monitor, self)
         
         self.setup_ui()
         self.load_data()
         self.setup_connections()
         self.apply_styles()
+        self.apply_mode()
+        self.automatic_review_button = QPushButton('Créneaux à valider')
+        self.automatic_review_button.setVisible(False)
+        self.automatic_review_button.clicked.connect(self.review_automatic_plan)
+        self.statusBar().addPermanentWidget(self.automatic_review_button)
+        self.automatic_refuse_button = QPushButton('Refuser les déplacements proposés')
+        self.automatic_refuse_button.setVisible(False)
+        self.automatic_refuse_button.clicked.connect(self.automatic_planning.dismiss)
+        self.statusBar().addPermanentWidget(self.automatic_refuse_button)
+        self.automatic_planning.changed.connect(self.update_automatic_plan_notice)
         
         # Initialisation du système de notification
         self.notified_tasks = {}
@@ -77,6 +95,18 @@ class MainWindow(QMainWindow):
         app_title.setAlignment(Qt.AlignCenter)
         sidebar_layout.addWidget(app_title)
         
+        self.mode_combo = QComboBox()
+        self.mode_combo.addItem("Personnel", "personal")
+        self.mode_combo.addItem("Projets / Développement", "projects")
+        self.mode_combo.setCurrentIndex(self.mode_combo.findData(self.mode))
+        sidebar_layout.addWidget(QLabel("Mode"))
+        sidebar_layout.addWidget(self.mode_combo)
+        self.nav_day_btn = QPushButton("☀ Ma journée")
+        self.nav_week_btn = QPushButton("Ma semaine")
+        sidebar_layout.addWidget(self.nav_day_btn)
+        sidebar_layout.addWidget(self.nav_week_btn)
+        self.nav_day_btn.clicked.connect(lambda: self.show_planner(1))
+        self.nav_week_btn.clicked.connect(lambda: self.show_planner(7))
         sidebar_layout.addSpacing(20)
         
         # Boutons de navigation
@@ -110,6 +140,9 @@ class MainWindow(QMainWindow):
         self.add_project_btn.setObjectName("secondary_btn")
         
         sidebar_layout.addWidget(self.add_task_btn)
+        capture = QPushButton("Voix / Phrase avec IA")
+        capture.clicked.connect(self.capture_task)
+        sidebar_layout.addWidget(capture)
         sidebar_layout.addWidget(self.add_project_btn)
         
         sidebar_layout.addSpacing(15)
@@ -154,7 +187,8 @@ class MainWindow(QMainWindow):
         self.search_input.setPlaceholderText("Rechercher une tâche...")
         self.search_input.setFixedWidth(300)
         
-        topbar_layout.addWidget(QLabel("Recherche:"))
+        self.search_label = QLabel("Recherche:")
+        topbar_layout.addWidget(self.search_label)
         topbar_layout.addWidget(self.search_input)
         topbar_layout.addStretch()
         
@@ -174,13 +208,19 @@ class MainWindow(QMainWindow):
         self.sprint_filter = QComboBox()
         self.sprint_filter.addItems(["Tous", "Sprint Actuel", "Backlog"])
         
-        topbar_layout.addWidget(QLabel("Vue:"))
+        self.sprint_label = QLabel("Vue:")
+        topbar_layout.addWidget(self.sprint_label)
         topbar_layout.addWidget(self.sprint_filter)
         
-        topbar_layout.addWidget(QLabel("Statut:"))
+        self.status_label = QLabel("Statut:")
+        topbar_layout.addWidget(self.status_label)
         topbar_layout.addWidget(self.status_filter)
-        topbar_layout.addWidget(QLabel("Projet:"))
+        self.project_label = QLabel("Projet:")
+        topbar_layout.addWidget(self.project_label)
         topbar_layout.addWidget(self.project_filter)
+        self.domain_filter = QComboBox()
+        self.domain_filter.addItem("Tous les domaines", None)
+        topbar_layout.addWidget(self.domain_filter)
         
         
         # Toggle Vue
@@ -263,11 +303,15 @@ class MainWindow(QMainWindow):
         # --- View 1: Paramètres ---
         self.settings_tab = SettingsTab(self.settings_service)
         self.settings_tab.settings_changed.connect(self.on_settings_changed)
-        self.stacked_widget.addWidget(self.settings_tab)
+        self.settings_scroll = QScrollArea()
+        self.settings_scroll.setWidgetResizable(True)
+        self.settings_scroll.setWidget(self.settings_tab)
+        self.stacked_widget.addWidget(self.settings_scroll)
         
         # --- View 2: Dashboard ---
         from ui.widgets.dashboard_tab import DashboardTab
         self.dashboard_tab = DashboardTab(self.task_service, self.project_service, self.work_session_service)
+        self.dashboard_tab.task_requested.connect(self.edit_task_from_card)
         self.stacked_widget.addWidget(self.dashboard_tab)
         
         # --- View 3: Sprint Board ---
@@ -281,14 +325,77 @@ class MainWindow(QMainWindow):
         self.gantt_tab.gantt_widget.task_double_clicked.connect(self.edit_task_from_card)
         self.stacked_widget.addWidget(self.gantt_tab)
         
-        self.stacked_widget.setCurrentIndex(4)
+        from ui.widgets.planner_tab import PlannerTab
+        self.planner_tab = PlannerTab(self.task_service, self.development_monitor)
+        self.planner_tab.task_requested.connect(self.edit_task_from_card)
+        self.stacked_widget.addWidget(self.planner_tab)
+        self.stacked_widget.setCurrentIndex(0)
         
         # --- Focus Mode ---
         from ui.widgets.focus_widget import FocusModeWidget
         self.focus_widget = FocusModeWidget(self.work_session_service, self.task_service)
         self.focus_widget.exit_requested.connect(self.exit_focus_mode)
         self.global_stack.addWidget(self.focus_widget)
+
+    def update_automatic_plan_notice(self):
+        pending = self.automatic_planning.pending
+        self.automatic_review_button.setVisible(pending is not None)
+        self.automatic_refuse_button.setVisible(pending is not None)
+        if pending is not None:
+            moves = sum(task.start_date is not None for task, _, _ in pending.proposals)
+            self.automatic_review_button.setText(f'{len(pending.proposals)} créneau(x) à valider · {moves} déplacement(s)')
+            self.statusBar().showMessage('Activité de développement détectée : un nouveau planning attend votre validation.', 30000)
+        elif self.automatic_planning.message:
+            self.statusBar().showMessage(self.automatic_planning.message, 30000)
+        else:
+            self.statusBar().clearMessage()
+
+    def review_automatic_plan(self):
+        from ui.plan_dialog import PlanDialog
+        pending = self.automatic_planning.pending
+        if pending is None:
+            return
+        dialog = PlanDialog(self.task_service, pending.first_day, pending.days, self,
+            development_monitor=self.development_monitor, adapted=True, prepared_plan=pending)
+        dialog.exec()
+        self.automatic_planning.dismiss()
+        self.load_data()
         
+    def apply_mode(self, *_):
+        self.mode = self.mode_combo.currentData()
+        self.settings_service.set('active_mode', self.mode)
+        personal = self.mode == 'personal'
+        for widget in (self.nav_sprint_btn, self.nav_dashboard_btn, self.nav_gantt_btn,
+                       self.add_project_btn, self.sidebar_projects_label, self.projects_list,
+                       self.project_filter, self.project_label, self.sprint_filter, self.sprint_label):
+            widget.setVisible(not personal)
+        self.domain_filter.setVisible(personal)
+        self.nav_tasks_btn.setText('Tâches personnelles' if personal else 'Tâches des projets')
+        self.project_filter.setCurrentIndex(0)
+        self.sprint_filter.setCurrentIndex(0)
+        self.status_filter.setCurrentIndex(0)
+        self.search_input.clear()
+        self.filter_tasks()
+        if personal:
+            self.show_planner(1)
+        else:
+            self.stacked_widget.setCurrentIndex(0)
+
+    def update_view_controls(self, *_):
+        tasks_view = self.stacked_widget.currentIndex() in (0, 4)
+        for widget in (self.search_label, self.search_input, self.status_label, self.status_filter):
+            widget.setVisible(tasks_view)
+        for widget in (self.project_label, self.project_filter, self.sprint_label, self.sprint_filter):
+            widget.setVisible(tasks_view and self.mode == 'projects')
+        self.domain_filter.setVisible(tasks_view and self.mode == 'personal')
+        for widget in (self.view_grid_btn, self.view_list_btn):
+            widget.setVisible(self.stacked_widget.currentIndex() == 0)
+
+    def show_planner(self, days):
+        self.planner_tab.set_period(days)
+        self.stacked_widget.setCurrentWidget(self.planner_tab)
+        self.update_view_controls()
+
     def enter_focus_mode(self, task_id):
         """Passe en mode focus plein écran à partir d'un ID de tâche"""
         task = self.task_service.get_task(task_id)
@@ -332,6 +439,9 @@ class MainWindow(QMainWindow):
     
     def setup_connections(self):
         """Configure les connexions des signaux"""
+        self.stacked_widget.currentChanged.connect(self.update_view_controls)
+        self.mode_combo.currentIndexChanged.connect(self.apply_mode)
+        self.domain_filter.currentIndexChanged.connect(self.filter_tasks)
         self.add_task_btn.clicked.connect(self.add_task)
         self.add_project_btn.clicked.connect(self.add_project)
         self.refresh_btn.clicked.connect(self.load_data)
@@ -371,7 +481,16 @@ class MainWindow(QMainWindow):
         """Charge les données"""
         self.load_tasks()
         self.load_projects()
+        domain = self.domain_filter.currentData()
+        self.domain_filter.blockSignals(True)
+        self.domain_filter.clear()
+        self.domain_filter.addItem("Tous les domaines", None)
+        for name in sorted({task.domain for task in self.task_service.get_all_tasks() if task.context == 'personal' and task.domain}):
+            self.domain_filter.addItem(name, name)
+        self.domain_filter.setCurrentIndex(max(0, self.domain_filter.findData(domain)))
+        self.domain_filter.blockSignals(False)
         self.filter_tasks()
+        self.planner_tab.refresh_data()
         
     def switch_to_dashboard(self):
         self.dashboard_tab.refresh_data()
@@ -387,6 +506,8 @@ class MainWindow(QMainWindow):
     def load_tasks(self):
         """Charge la liste des tâches"""
         tasks = self.task_service.get_all_tasks()
+        if self.task_service.last_sync_errors:
+            self.statusBar().showMessage("Synchronisation interrompue : " + self.task_service.last_sync_errors[0])
         
         # Créer ou mettre à jour le modèle
         if not hasattr(self, 'task_model'):
@@ -484,9 +605,15 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.warning(self, "Erreur critique", f"Une erreur est survenue lors de l'ouverture : {str(e)}")
     
+    def capture_task(self):
+        from ui.capture_dialog import CaptureDialog
+        dialog = CaptureDialog(self.task_service, self.project_service, self.settings_service, self.mode, self)
+        dialog.tasks_saved.connect(self.load_data)
+        dialog.exec()
+
     def add_task(self):
         """Ouvre le dialogue d'ajout de tâche"""
-        dialog = TaskDialog(self.task_service, self.project_service, settings_service=self.settings_service, parent=self)
+        dialog = TaskDialog(self.task_service, self.project_service, settings_service=self.settings_service, parent=self, default_context=self.mode)
         if dialog.exec() == TaskDialog.Accepted:
             self.load_data()
     
@@ -588,11 +715,17 @@ class MainWindow(QMainWindow):
         today = datetime.now().date()
         
         all_tasks = self.task_service.get_all_tasks()
+        if self.task_service.last_sync_errors:
+            self.statusBar().showMessage("Synchronisation interrompue : " + self.task_service.last_sync_errors[0])
         filtered_tasks = []
         
         hide_completed = getattr(self, 'settings_service', None) and self.settings_service.get("hide_completed_tasks", False)
         
         for task in all_tasks:
+            if task.context != self.mode:
+                continue
+            if self.mode == 'personal' and self.domain_filter.currentData() and task.domain != self.domain_filter.currentData():
+                continue
             match_sprint = True
             if sprint_text == "Sprint Actuel" and not task.in_sprint:
                 match_sprint = False
@@ -619,7 +752,7 @@ class MainWindow(QMainWindow):
                     
             # Filtre de projet
             match_project = True
-            if project_text != "tous les projets":
+            if self.mode == "projects" and self.project_filter.currentIndex() > 0:
                 cat_name = task.project.name if task.project else "Aucune"
                 if cat_name != project_text:
                     match_project = False
@@ -707,12 +840,13 @@ class MainWindow(QMainWindow):
                     else:
                         last_notified = self.notified_tasks[task.id]
                         # Snooze basé sur les paramètres
-                        if now >= last_notified + datetime.timedelta(minutes=5):
+                        delay = self.settings_service.get("snooze_delay_minutes", 5)
+                        if now >= last_notified + datetime.timedelta(minutes=delay):
                             should_notify = True
                             
                     if should_notify:
                         # Ne pas afficher si un écran pour cette tâche est déjà visible
-                        already_shown = any(hasattr(b, 'task') and b.task.id == task.id for b in self.active_blockers)
+                        already_shown = any(b.isVisible() and b.task.id == task.id for b in self.active_blockers)
                         if not already_shown:
                             self.show_task_blocker(task)
                             
@@ -725,6 +859,7 @@ class MainWindow(QMainWindow):
     def on_blocker_dismissed(self, task_id):
         """Callback appelé quand l'utilisateur clique sur Quitter"""
         self.notified_tasks[task_id] = datetime.now()
+        self.active_blockers = [blocker for blocker in self.active_blockers if blocker.task.id != task_id]
     
     def show_context_menu(self, position):
         """Affiche le menu contextuel"""
@@ -843,5 +978,14 @@ class MainWindow(QMainWindow):
     
     def closeEvent(self, event):
         """Ferme l'application proprement"""
+        from ui.async_job import AsyncJob
+        if any(job.isRunning() for job in self.findChildren(AsyncJob)):
+            event.ignore(); self.statusBar().showMessage("Attendez la fin du traitement en cours avant de fermer."); return
+        self.development_monitor.stop()
+        self.automatic_planning.stop()
+        self.notification_timer.stop()
+        for blocker in list(self.active_blockers):
+            blocker.close()
+        self.work_session_service.stop_active_session()
         self.db_service.close()
         event.accept()

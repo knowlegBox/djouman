@@ -9,6 +9,8 @@ class TaskScreenBlocker(QWidget):
         super().__init__()
         self.task = task
         self.on_dismiss_callback = on_dismiss_callback
+        self._dismissed = False
+        self.setAttribute(Qt.WA_DeleteOnClose)
         self.setup_ui()
         
     def setup_ui(self):
@@ -59,6 +61,11 @@ class TaskScreenBlocker(QWidget):
         layout.addStretch()
         
     def dismiss(self):
-        if self.on_dismiss_callback:
-            self.on_dismiss_callback(self.task.id)
         self.close()
+
+    def closeEvent(self, event):
+        if not self._dismissed:
+            self._dismissed = True
+            if self.on_dismiss_callback:
+                self.on_dismiss_callback(self.task.id)
+        event.accept()
