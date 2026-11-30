@@ -69,6 +69,9 @@ class SettingsTab(QWidget):
         layout.addWidget(app_group)
         layout.addWidget(notif_group)
         layout.addWidget(task_group)
+        from ui.widgets.ai_settings import AISettingsWidget
+        self.ai_settings = AISettingsWidget(self.settings_service)
+        layout.addWidget(self.ai_settings)
         layout.addLayout(btn_layout)
         layout.addStretch()
 
